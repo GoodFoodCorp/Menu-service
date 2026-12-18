@@ -77,7 +77,7 @@ func (f *fakeRepo) GetByID(_ context.Context, id string) (*domain.MenuItem, erro
 func (f *fakeRepo) SearchAvailable(_ context.Context, folded string, limit int) ([]domain.DishMatch, error) {
 	out := []domain.DishMatch{}
 	for _, m := range f.items {
-		if !m.Available || !(strings.Contains(domain.FoldSearch(m.Name), folded) || strings.Contains(domain.FoldSearch(m.Category), folded)) {
+		if !m.Available || (!strings.Contains(domain.FoldSearch(m.Name), folded) && !strings.Contains(domain.FoldSearch(m.Category), folded)) {
 			continue
 		}
 		hidden := []string{}
