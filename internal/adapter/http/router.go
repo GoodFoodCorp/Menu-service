@@ -12,7 +12,11 @@ import (
 
 type HealthChecker func(ctx context.Context) error
 
-func NewRouter(handler *MenuHandler, jwtSecret string, log zerolog.Logger, dbCheck HealthChecker) http.Handler {
+// publicCacheSeconds is how long the public catalogue may be cached: menus
+// change rarely, and a dish made unavailable is refused at checkout anyway.
+const publicCacheSeconds = 30
+
+func NewRouter(handler *MenuHandler, jwtCfg JWTConfig, serviceKey string, log zerolog.Logger, dbCheck HealthChecker) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(chimw.Recoverer)
@@ -42,18 +46,57 @@ func NewRouter(handler *MenuHandler, jwtSecret string, log zerolog.Logger, dbChe
 	})
 
 	r.Route("/api/menu", func(r chi.Router) {
-		// Public catalog for customers (browse a restaurant's menu)
-		r.Get("/", handler.ListPublic)
-		r.Get("/by-ids", handler.ListByIDs)
+		// Public catalog for customers (browse a restaurant's dishes)
+		r.With(PublicCache(publicCacheSeconds)).Get("/", handler.ListPublic)
+		r.With(PublicCache(publicCacheSeconds)).Get("/by-ids", handler.ListByIDs)
+		r.With(PublicCache(publicCacheSeconds)).Get("/search", handler.Search)
 
-		// Manager-only management of their own restaurant's menu
+		// Manager (own restaurant) / admin (global catalog) management
 		r.Group(func(r chi.Router) {
-			r.Use(Auth(jwtSecret))
+			r.Use(Auth(jwtCfg))
 			r.Get("/manage", handler.ListMine)
 			r.Post("/", handler.Create)
 			r.Patch("/{id}", handler.Update)
+			r.Patch("/{id}/toggle", handler.ToggleAvailability)
 			r.Delete("/{id}", handler.Delete)
+			r.Get("/{id}/recipe", handler.GetRecipe)
+			r.Put("/{id}/recipe", handler.SetRecipe)
 		})
+	})
+
+	r.Route("/api/menu-categories", func(r chi.Router) {
+		// Public — every dish form (franchisee or admin) needs the list
+		r.With(PublicCache(publicCacheSeconds)).Get("/", handler.ListCategories)
+
+		// Head office only
+		r.Group(func(r chi.Router) {
+			r.Use(Auth(jwtCfg))
+			r.Post("/", handler.CreateCategory)
+			r.Delete("/{id}", handler.DeleteCategory)
+		})
+	})
+
+	r.Route("/api/menu-plans", func(r chi.Router) {
+		// Public catalog for customers (browse a restaurant's menus/formules)
+		r.With(PublicCache(publicCacheSeconds)).Get("/", handler.ListPlansPublic)
+
+		// Manager (own restaurant) / admin (global catalog) management
+		r.Group(func(r chi.Router) {
+			r.Use(Auth(jwtCfg))
+			r.Get("/manage", handler.ListPlansMine)
+			r.Post("/", handler.CreatePlan)
+			r.Patch("/{id}", handler.UpdatePlan)
+			r.Patch("/{id}/toggle", handler.TogglePlanAvailability)
+			r.Delete("/{id}", handler.DeletePlan)
+		})
+	})
+
+	// Service-to-service routes: deliberately NOT under /api, so the ingress
+	// (which only routes /api/...) never exposes them outside the cluster.
+	r.Route("/internal", func(r chi.Router) {
+		r.Use(ServiceKey(serviceKey))
+		r.Post("/recipes/lookup", handler.LookupRecipes)
+		r.Post("/recipes/usage", handler.StockItemUsage)
 	})
 
 	return r
