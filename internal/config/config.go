@@ -9,6 +9,9 @@ type Config struct {
 	Port                string
 	DatabaseURL         string
 	JWTSecret           string
+	JWTIssuer           string
+	JWTAudience         string
+	ServiceAPIKey       string
 	FranchiseServiceURL string
 	LogLevel            string
 }
@@ -19,6 +22,9 @@ func Load() (*Config, error) {
 		Port:                getEnv("PORT", "8085"),
 		DatabaseURL:         os.Getenv("DATABASE_URL"),
 		JWTSecret:           os.Getenv("JWT_SECRET"),
+		JWTIssuer:           getEnv("JWT_ISSUER", "goodfood-auth"),
+		JWTAudience:         getEnv("JWT_AUDIENCE", "goodfood-api"),
+		ServiceAPIKey:       os.Getenv("SERVICE_API_KEY"),
 		FranchiseServiceURL: getEnv("FRANCHISE_SERVICE_URL", "http://franchise-service:8089"),
 		LogLevel:            getEnv("LOG_LEVEL", "info"),
 	}
@@ -27,6 +33,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.JWTSecret == "" {
 		return nil, fmt.Errorf("JWT_SECRET is required")
+	}
+	if cfg.ServiceAPIKey == "" {
+		return nil, fmt.Errorf("SERVICE_API_KEY is required")
 	}
 	return cfg, nil
 }

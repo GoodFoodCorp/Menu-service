@@ -39,14 +39,20 @@ func main() {
 	}
 	log.Info().Msg("migrations applied")
 
-	uc := application.NewUseCases(postgres.NewMenuRepository(pool))
+	uc := application.NewUseCases(
+		postgres.NewMenuRepository(pool),
+		postgres.NewMenuPlanRepository(pool),
+		postgres.NewCategoryRepository(pool),
+		postgres.NewRecipeRepository(pool),
+	)
 
 	// Seed a starter menu per restaurant (best-effort, non-blocking startup).
 	go seedMenus(log, cfg.FranchiseServiceURL, uc)
 
 	router := httpadapter.NewRouter(
 		httpadapter.NewMenuHandler(uc),
-		cfg.JWTSecret,
+		httpadapter.JWTConfig{Secret: cfg.JWTSecret, Issuer: cfg.JWTIssuer, Audience: cfg.JWTAudience},
+		cfg.ServiceAPIKey,
 		log,
 		func(ctx context.Context) error { return pool.Ping(ctx) },
 	)
